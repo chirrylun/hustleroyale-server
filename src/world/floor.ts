@@ -9,13 +9,16 @@ import { buildNav, nearestRoomy, roomy, type NavLayout } from "./guild-nav.js";
  * Adventure floors. A floor is generated from its number and a seed (same pair, same map), so the server
  * and every player in a room can rebuild it by sharing just the seed. A new seed gives a new layout of roads,
  * glades, ponds and trees, so no two visits are the same.
- * 40 floors, 10 per theme; the tenth floor of each theme is a boss floor.
+ * Three floors (grassland, caves, ice), each with a boss lair beside it (floor + 100). Floor 1 holds levels 1-10, Floor 2 levels 11-20, Floor 3 levels 21-30.
  */
 
 export const TILE_SRC = 64; // tile size in the atlas images
 export const MAP_W = 96;
 export const MAP_H = 64;
-export const MAX_FLOOR = 40;
+export const MAX_FLOOR = 3;
+/** A floor's boss lair is the floor number plus this (101 is Floor 1's lair). The database and the game server use the same numbers. */
+export const BOSS_BASE = 100;
+export const zoneOf = (floor: number) => (floor > BOSS_BASE ? floor - BOSS_BASE : floor);
 
 type Rect = { x: number; y: number; w: number; h: number };
 export type ThemeId = "grass" | "cave" | "swamp" | "ice";
@@ -43,12 +46,12 @@ export const THEMES: Record<ThemeId, Theme> = {
   grass: {
     id: "grass", name: "Whispering Meadows", atlas: atlas("grass", 1024, 381, grass),
     big: [0, 1, 2, 3, 4], mid: [6, 7, 8, 10, 11, 5, 12, 13], flat: [9, 14, 15, 16, 17],
-    entry: 24, exit: 25, boss: 27, chest: 28, mobs: ["slime", "bat", "mushroom", "boar"], boss_mob: "goblin", rows: [0, 1, 4], ground: [3, 4, 6, 7],
+    entry: 24, exit: 25, boss: 27, chest: 28, mobs: ["slime", "mushroom", "boar"], boss_mob: "goblin", rows: [0, 1, 4], ground: [3, 4, 6, 7],
   },
   cave: {
     id: "cave", name: "Hollow Depths", atlas: atlas("cave", 1024, 385, cave),
     big: [0, 1, 2, 3], mid: [4, 5, 6, 7, 8, 9, 18, 19, 14], flat: [15, 16, 11],
-    entry: 22, exit: 23, boss: 25, chest: 26, mobs: ["bat", "slime", "goblin", "weaver", "beetle"], boss_mob: "golem", rows: [0, 1, 4], ground: [2, 4, 7, 0],
+    entry: 22, exit: 23, boss: 25, chest: 26, mobs: ["bat", "goblin", "weaver"], boss_mob: "golem", rows: [0, 1, 4], ground: [2, 4, 7, 0],
   },
   swamp: {
     id: "swamp", name: "Murkwater Marsh", atlas: atlas("swamp", 1024, 385, swamp),
@@ -58,28 +61,41 @@ export const THEMES: Record<ThemeId, Theme> = {
   ice: {
     id: "ice", name: "Frostbite Reach", atlas: atlas("ice", 1024, 385, ice),
     big: [0, 1, 2, 3, 4], mid: [5, 6, 7, 8, 9, 11, 13], flat: [12, 15],
-    entry: 25, exit: 26, boss: 27, chest: 28, exitCrop: 0.5, mobs: ["slime", "direwolf", "golem", "wisp", "beetle"], boss_mob: "direwolf", rows: [0, 1, 4], ground: [5, 0, 1, 2],
+    entry: 25, exit: 26, boss: 27, chest: 28, exitCrop: 0.5, mobs: ["wisp", "direwolf", "golem"], boss_mob: "direwolf", rows: [0, 1, 4], ground: [5, 0, 1, 2],
   },
 };
 
-const ORDER: ThemeId[] = ["grass", "cave", "swamp", "ice"];
+const ORDER: ThemeId[] = ["grass", "cave", "ice"];
 /** The training field new players start in: one open meadow (grassland art), level 1-3 slimes that never go looking for a fight. Not a numbered floor. */
 export const TRAINING_FLOOR = -1;
 export const isTraining = (floor: number) => floor === TRAINING_FLOOR;
-export const themeOf = (floor: number) => THEMES[ORDER[floor < 1 ? 0 : Math.min(3, Math.floor((floor - 1) / 10))]];
-export const isBossFloor = (floor: number) => floor % 10 === 0;
+export const themeOf = (floor: number) => THEMES[ORDER[Math.max(0, Math.min(ORDER.length - 1, zoneOf(floor) - 1))]];
+/** A boss lair: the boss and a few of its guards, and the way back to the guild. */
+export const isBossFloor = (floor: number) => floor > BOSS_BASE;
+/** Mob levels on each floor: 1-10, 11-20, 21-30. */
+export const levelRange = (floor: number): [number, number] => { const z = Math.max(1, zoneOf(floor)); return [(z - 1) * 10 + 1, z * 10]; };
+/** Art tier of an ordinary mob, by where its level sits in its floor's range. */
+const tierOf = (level: number) => RARITY[((level - 1) % 10) <= 2 ? 0 : ((level - 1) % 10) <= 5 ? 1 : 2];
 const RARITY = ["common", "uncommon", "rare", "legendary", "mini"] as const;
 
-/** Special mobs: rare, much tougher, and hunted by the job board's special quests. Never on boss floors. Mirrored in the server's rules.ts and the `minibosses` table. */
+/** Special mobs: one per floor, much tougher than anything else there, hunted by the job board's repeatable special quests. Mirrored in the server's rules.ts and the `minibosses` table. */
 export const MINIBOSSES = [
-  { kind: "slimeking", name: "Slime King", from: 3, to: 9 }, { kind: "slimeking", name: "Slime King", from: 21, to: 29 },
-  { kind: "broodmother", name: "Broodmother", from: 11, to: 19 }, { kind: "rimewarden", name: "Rimewarden", from: 31, to: 39 },
+  { kind: "slimeking", name: "Slime King", from: 1, to: 1 }, { kind: "broodmother", name: "Broodmother", from: 2, to: 2 }, { kind: "rimewarden", name: "Rimewarden", from: 3, to: 3 },
 ] as const;
-export const miniFor = (floor: number) => MINIBOSSES.find((m) => floor >= m.from && floor <= m.to) ?? null;
-export const MINI_LEVEL = 3; // over the floor
-export const MINI_APPEAR_MS: [number, number] = [3 * 60_000, 8 * 60_000];
-export const MINI_COOLDOWN_MS = 15 * 60_000;
-export const miniStats = (level: number) => { const b = mobStats(level, false); return { hp: Math.round(b.hp * TUNE.miniHp), atk: Math.round(b.atk * TUNE.miniAtk), def: b.def }; };
+/** The special mob of a floor (none in a boss lair). */
+export const miniFor = (floor: number) => (isBossFloor(floor) ? null : MINIBOSSES.find((m) => floor >= m.from && floor <= m.to) ?? null);
+/** Its level: well above everything else on its floor (the database caps it at the floor's top level + 8). */
+export const miniLevel = (floor: number) => zoneOf(floor) * 10 + 8;
+/** When it first shows up in a fresh room, and how long it stays away once killed: Floor 1's comes back after about half an hour, the deeper ones are rarer. */
+export const MINI_PLAN: Record<number, { appear: [number, number]; cooldown: number }> = {
+  1: { appear: [60_000, 4 * 60_000], cooldown: 30 * 60_000 },
+  2: { appear: [6 * 60_000, 14 * 60_000], cooldown: 60 * 60_000 },
+  3: { appear: [12 * 60_000, 30 * 60_000], cooldown: 90 * 60_000 },
+};
+export const miniPlan = (floor: number) => MINI_PLAN[Math.max(1, Math.min(3, zoneOf(floor)))];
+/** The deeper the floor, the more dangerous its special mob. */
+const MINI_DANGER = [1, 1.15, 1.3];
+export const miniStats = (level: number) => { const b = mobStats(level, false), d = MINI_DANGER[Math.max(0, Math.min(2, Math.ceil(level / 10) - 1))]; return { hp: Math.round(b.hp * TUNE.miniHp * d), atk: Math.round(b.atk * TUNE.miniAtk * d), def: b.def }; };
 
 export interface PropSpec {
   id: number;
@@ -155,7 +171,7 @@ export const KIND_MUL: Record<string, [number, number, number]> = {
 };
 /** Kinds that live in packs of 2-4 and pull each other into a fight. Bats and boars are loners. */
 export const PACK_KINDS = ["slime", "goblin", "direwolf"];
-export const packSize = (floor: number, rand: () => number) => (floor <= 2 ? 2 : floor <= 6 ? 2 + (rand() < 0.4 ? 1 : 0) : 2 + Math.floor(rand() * 3));
+export const packSize = (floor: number, rand: () => number) => (zoneOf(floor) <= 2 ? 2 : 2 + (rand() < 0.4 ? 1 : 0));
 export const mobStats = (level: number, boss: boolean, kind?: string, pack = false) => {
   const m = !boss && kind ? KIND_MUL[kind] ?? [1, 1, 1] : [1, 1, 1];
   const hp = (TUNE.hpBase + TUNE.hpPerLevel * level) * (boss ? TUNE.bossHp : TUNE.mobHp) * m[0] * (pack ? TUNE.packHp : 1);
@@ -168,25 +184,21 @@ export const hitShare = (def: number, level: number) => { const k = 30 + 5 * Mat
 export const hitDamage = (power: number, def: number, defLevel: number, roll = 1) => Math.max(2, Math.round(power * hitShare(def, defLevel) * roll));
 
 /** How many ordinary mobs a floor holds for one player; also how many kills open the portal. Bosses are extra. */
-export const baseMobCount = (n: number) => (n === TRAINING_FLOOR ? 6 : Math.min(9, 4 + Math.floor((((n - 1) % 10) + 1) / 2)));
+export const baseMobCount = (n: number) => (n === TRAINING_FLOOR ? 6 : Math.min(9, 4 + Math.floor(zoneOf(n) / 2)));
 
 /** A fresh ordinary mob for floor `n` (kind, level and stats), for the spawner. */
-/** How many levels above its floor an ordinary mob can be. */
-export const MOB_LEAD = 9; // a level-10 mob can roam floor 1
-/** The level of an ordinary mob on floor `n`: usually the floor's own, sometimes a good deal above it. The rare big ones are the grind-and-gear-up fights. */
+/** The level of an ordinary mob on floor `n`: anywhere in the floor's range (Floor 1: 1-10), more of the low ones than the high ones. */
 export function mobLevel(n: number, rand: () => number): number {
-  const r = rand();
-  const up = r < 0.45 ? 0 : r < 0.68 ? 1 : r < 0.82 ? 2 + Math.floor(rand() * 2) : r < 0.93 ? 4 + Math.floor(rand() * 3) : 7 + Math.floor(rand() * (MOB_LEAD - 6));
-  return Math.max(1, n + Math.min(MOB_LEAD, up));
+  const [lo, hi] = levelRange(n);
+  return Math.min(hi, lo + Math.floor(Math.pow(rand(), 1.35) * (hi - lo + 1)));
 }
 
 export function rollMob(n: number, rand: () => number): Omit<MobSpec, "id" | "x" | "y"> {
   if (n === TRAINING_FLOOR) { const level = 1 + Math.floor(rand() * 3); return { kind: "slime", rarity: "common", sprite: "mob_slime_common", level, boss: false, ...mobStats(level, false) }; }
   const theme = themeOf(n);
-  const f = ((n - 1) % 10) + 1;
-  const rarity = RARITY[f <= 3 ? 0 : f <= 6 ? 1 : 2];
   const kind = theme.mobs[Math.floor(rand() * theme.mobs.length)];
   const level = mobLevel(n, rand);
+  const rarity = tierOf(level);
   return { kind, rarity, sprite: `mob_${kind}_${rarity}`, level, boss: false, ...mobStats(level, false, kind) };
 }
 
@@ -366,8 +378,6 @@ export function generateFloor(n: number, seed = 0): Floor {
   const nav = buildNav(navLayout);
 
   // Mobs live in the clearings and glades (never the one by the entry); the tenth floor has its boss in the ring by the exit.
-  const f = ((n - 1) % 10) + 1;
-  const tier = f <= 3 ? 0 : f <= 6 ? 1 : 2;
   const mobs: MobSpec[] = [];
   let grpId = 1;
   const spawn = (kind: string, rarity: MobSpec["rarity"], level: number, isBoss: boolean, x: number, y: number, grp?: number) => {
@@ -386,20 +396,21 @@ export function generateFloor(n: number, seed = 0): Floor {
       ok = roomy(nav, x, y);
     }
     if (!ok) [x, y] = nearestRoomy(nav, c[0], c[1]);
-    // Floor 1 always has a bat, so the first job can be done there.
+    // Floor 1 always has a boar, so the first job can be done there.
     if (training) { spawn("slime", "common", 1 + (i % 3), false, x, y); continue; }
-    const kind = n === 1 && i === 0 ? "bat" : pick(theme.mobs);
-    const lvl = n === 1 && i === 0 ? 1 : mobLevel(n, rand); // floor 1's first bat stays gentle so the first job can be done
-    if (PACK_KINDS.includes(kind) && !(n === 1 && i === 0)) {
+    const first = n === 1 && i === 0;
+    const kind = first ? "boar" : pick(theme.mobs);
+    const lvl = first ? 1 : mobLevel(n, rand); // floor 1's first boar stays gentle so the first job can be done
+    if (PACK_KINDS.includes(kind) && !first) {
       // A pack: the same kind side by side, all pulled in when one is.
       const g = grpId++, size = packSize(n, rand);
       for (let k = 0; k < size; k++) {
         const [px, py] = k === 0 ? [x, y] : nearestRoomy(nav, x + r(-1.4, 1.4), y + r(-1, 1));
-        spawn(kind, RARITY[tier], lvl, false, px, py, g);
+        spawn(kind, tierOf(lvl), lvl, false, px, py, g);
       }
-    } else spawn(kind, RARITY[tier], lvl, false, x, y);
+    } else spawn(kind, tierOf(lvl), lvl, false, x, y);
   }
-  if (boss) { const [bx, by] = nearestRoomy(nav, exit[0] - 2.5, exit[1] - 0.2); spawn(theme.boss_mob, "legendary", n + 2, true, bx, by); }
+  if (boss) { const [bx, by] = nearestRoomy(nav, exit[0] - 2.5, exit[1] - 0.2); spawn(theme.boss_mob, "legendary", zoneOf(n) * 10 + 2, true, bx, by); }
 
   return {
     n, theme, w: W, h: H, cells, variant, props, mobs, zones, start, exit,

@@ -9,9 +9,10 @@ import { pickLootWinner, type PartyManager } from "../party/party.js";
 import { mobWire, type FighterInfo, type Member } from "./room.js";
 import { lookKey } from "../../world/look.js";
 import { TRAINING_FLOOR } from "../../world/floor.js";
+import { MAX_FLOOR_NO, validFloor } from "../floor/rules.js";
 import { GEAR_SELECT, gearBonus, type GearRows } from "../gear/bonus.js";
 
-const joinSchema = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(40), code: z.string().min(4).max(8).optional(), seed: z.number().int().min(0).max(2_147_483_647).optional() });
+const joinSchema = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR_NO).refine((n) => n <= 0 || validFloor(n)), code: z.string().min(4).max(8).optional(), seed: z.number().int().min(0).max(2_147_483_647).optional() });
 const updateSchema = z.object({
   p: z.array(z.tuple([z.string().max(40), z.number(), z.number(), z.number(), z.number()])).max(3).optional(),
   a: z.array(z.tuple([z.number().int(), z.string().max(40), z.number()])).max(24).optional(),

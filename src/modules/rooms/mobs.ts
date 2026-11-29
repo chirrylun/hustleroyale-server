@@ -1,4 +1,4 @@
-import { hitDamage, type MobSpec } from "../../world/floor.js";
+import { hitDamage, zoneOf, type MobSpec } from "../../world/floor.js";
 import { findPath, nearestWalkable, standable, walkable, type Nav, type Pt } from "../../world/guild-nav.js";
 
 /*
@@ -15,11 +15,13 @@ const WANDER: Record<string, { speed: number; rest: [number, number] }> = {
 const TEMPER: Record<string, number> = { slime: 0.5, mushroom: 0.5, golem: 0.8, goblin: 1.1, bat: 1.2, direwolf: 1.4, boar: 1.2, weaver: 0.9, wisp: 1.0, beetle: 0.6, slimeking: 1, broodmother: 1, rimewarden: 1 };
 export const aggroRange = (floor: number, kind: string, boss: boolean) => {
   if (boss || kind === "slimeking" || kind === "broodmother" || kind === "rimewarden") return 6;
-  const base = floor <= 2 ? 0 : floor <= 10 ? 1.5 + (floor - 3) * 0.35 : Math.min(6.5, 4 + (floor - 11) * 0.1);
+  const z = zoneOf(floor);
+  const base = z <= 1 ? 0 : z === 2 ? 2 : 3.5; // the meadows are placid; the caves and the ice are not
   return base * (TEMPER[kind] ?? 1);
 };
-export const chaseRange = (floor: number, boss: boolean) => (boss ? LEASH : Math.min(LEASH, 3 + 0.3 * Math.max(1, floor)));
-export const loseRange = (floor: number, boss: boolean) => (boss ? 14 : 4 + 0.2 * Math.max(1, floor));
+// Chase and give-up distances grow with the depth (Floor n counts as 4n here, as the old floor numbering had it).
+export const chaseRange = (floor: number, boss: boolean) => (boss ? LEASH : Math.min(LEASH, 3 + 0.3 * 4 * Math.max(1, zoneOf(floor))));
+export const loseRange = (floor: number, boss: boolean) => (boss ? 14 : 4 + 0.2 * 4 * Math.max(1, zoneOf(floor)));
 
 /** How many mobs a floor holds at once and how often a new one walks in, for `players` on it (same formula as the web's spawnPlan). */
 export function spawnPlan(base: number, players: number) {

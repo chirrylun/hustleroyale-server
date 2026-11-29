@@ -74,8 +74,8 @@ describe("Room", () => {
   });
 
   it("scales a boss's health with the head count", () => {
-    const bw = generateFloor(10);
-    const r = new Room("b", "BOSS", 10, bw, buildNav(bw.nav), out, 0);
+    const bw = generateFloor(101);
+    const r = new Room("b", "BOSS", 101, bw, buildNav(bw.nav), out, 0);
     const boss = [...r.mobs.values()].find((m) => m.boss)!;
     const solo = boss.max;
     r.join(member("a", 0, 0), 0); r.join(member("b", 0, 0), 0);

@@ -33,15 +33,23 @@ describe("floor generator", () => {
     }
   });
 
-  it("keeps floor 1's bat and the boss on boss floors", () => {
-    expect(generateFloor(1, 77).mobs.some((m) => m.kind === "bat")).toBe(true);
-    expect(generateFloor(10, 77).mobs.some((m) => m.boss)).toBe(true);
+  it("keeps floor 1's boar and puts the boss in its lair", () => {
+    expect(generateFloor(1, 77).mobs.some((m) => m.kind === "boar")).toBe(true);
+    expect(generateFloor(101, 77).mobs.some((m) => m.boss)).toBe(true);
+    expect(generateFloor(1, 77).mobs.some((m) => m.boss)).toBe(false);
+  });
+  it("keeps each floor's mobs to its own kinds and levels", () => {
+    const kinds: Record<number, string[]> = { 1: ["slime", "mushroom", "boar"], 2: ["bat", "goblin", "weaver"], 3: ["wisp", "direwolf", "golem"] };
+    for (const n of [1, 2, 3]) for (const seed of [1, 9, 99]) {
+      const f = generateFloor(n, seed);
+      for (const m of f.mobs) { expect(kinds[n]).toContain(m.kind); expect(m.level).toBeGreaterThanOrEqual((n - 1) * 10 + 1); expect(m.level).toBeLessThanOrEqual(n * 10); }
+    }
   });
 });
 
 describe("mob placement", () => {
   it("only puts mobs where a fighter can stand", () => {
-    for (const n of [1, 5, 12, 25, 40]) {
+    for (const n of [1, 2, 3, 101, 103]) {
       for (const seed of [1, 7919, 123456]) {
         const f = generateFloor(n, seed), nav = buildNav(f.nav);
         for (const m of f.mobs) expect(standable(nav, m.x, m.y), `floor ${n} seed ${seed} mob ${m.id}`).toBe(true);

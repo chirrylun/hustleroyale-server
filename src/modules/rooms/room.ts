@@ -1,5 +1,5 @@
 import type { Floor, MobSpec } from "../../world/floor.js";
-import { baseMobCount, rollGroup, miniFor, miniStats, MINI_APPEAR_MS, MINI_COOLDOWN_MS, MINI_LEVEL } from "../../world/floor.js";
+import { baseMobCount, rollGroup, miniFor, miniStats, miniLevel, miniPlan } from "../../world/floor.js";
 import { nearestWalkable, type Nav } from "../../world/guild-nav.js";
 import { bossScale, makeMob, pickSpawn, spawnPlan, tickMob, type Ally, type Mob } from "./mobs.js";
 
@@ -66,7 +66,9 @@ export class Room implements Place {
     this.nextMini = now + this.miniGap();
   }
 
-  private miniGap() { return MINI_APPEAR_MS[0] + Math.random() * (MINI_APPEAR_MS[1] - MINI_APPEAR_MS[0]); }
+  private miniGap() { const [a, b] = miniPlan(this.floor).appear; return a + Math.random() * (b - a); }
+  /** Once the special mob is killed, it stays away for the floor's cooldown (about 30 minutes on Floor 1) plus a little. */
+  private miniBack() { const c = miniPlan(this.floor).cooldown; return c + Math.random() * 0.1 * c; }
 
   get size() { return this.members.size; }
   get full() { return this.members.size >= ROOM_SIZE; }
@@ -172,7 +174,7 @@ export class Room implements Place {
       }
     }
     if (mob.minion) return;
-    if (mob.mini) this.nextMini = now + MINI_COOLDOWN_MS + this.miniGap();
+    if (mob.mini) this.nextMini = now + this.miniBack();
     if (!mob.boss && !mob.mini) this.nextSpawn = Math.max(this.nextSpawn, now + this.plan().afterKillMs[0] + Math.random() * (this.plan().afterKillMs[1] - this.plan().afterKillMs[0]));
   }
 
@@ -233,7 +235,7 @@ export class Room implements Place {
       if (![...this.mobs.values()].some((m) => m.mini && !m.dead)) {
         const spot = pickSpawn(this.world.zones as [number, number, number][], this.nav, allies, [...this.mobs.values()]);
         if (spot) {
-          const level = this.floor + MINI_LEVEL;
+          const level = miniLevel(this.floor);
           const m = this.addMob({ kind: mini.kind, rarity: "mini", sprite: `mob_${mini.kind}_mini`, level, boss: false, mini: true, ...miniStats(level), x: spot.at[0], y: spot.at[1] }, now, 1, spot.home);
           add.push(mobWire(m));
           this.nextMini = now + 24 * 3600_000; // until it dies

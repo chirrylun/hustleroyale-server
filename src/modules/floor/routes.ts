@@ -3,19 +3,19 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../../plugins/auth.js";
 import { TRAINING_FLOOR } from "../../world/floor.js";
-import { MAX_FLOOR } from "./rules.js";
+import { MAX_FLOOR_NO, validFloor } from "./rules.js";
 import { FloorRuns } from "./run.js";
 
-const enterBody = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR).refine((n) => n !== 0) });
+const enterBody = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR_NO).refine((n) => n === TRAINING_FLOOR || validFloor(n)) });
 const killBody = z.object({
-  floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR).refine((n) => n !== 0),
+  floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR_NO).refine((n) => n === TRAINING_FLOOR || validFloor(n)),
   kind: z.string().min(1).max(24),
-  level: z.number().int().min(1).max(MAX_FLOOR + 2),
+  level: z.number().int().min(1).max(40),
   boss: z.boolean().default(false),
 });
 const hpBody = z.object({ ids: z.array(z.uuid()).min(1).max(3), fracs: z.array(z.number().transform((n) => Math.min(1, Math.max(0, n)))).min(1).max(3) }); // a hair over 1 from float drift is clamped, not refused
 
-const wipeBody = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR).refine((n) => n !== 0), ids: z.array(z.uuid()).min(1).max(3) });
+const wipeBody = z.object({ floor: z.number().int().min(TRAINING_FLOOR).max(MAX_FLOOR_NO).refine((n) => n === TRAINING_FLOOR || validFloor(n)), ids: z.array(z.uuid()).min(1).max(3) });
 
 /**
  * Floor progression is decided here, not in the browser: the client says "I entered / killed X / my health is Y",
