@@ -3,6 +3,7 @@ import type { Rng, Role, Stats, UnitInit } from "../../engine/index.js";
 import type { Difficulty, UnitMeta } from "./protocol.js";
 import { HP_RATE, STAT_RATE, type RangeDef } from "./arena.js";
 import { DIFFICULTY_CONFIG } from "./rewards.js";
+import art from "../../world/gearArt.json" with { type: "json" };
 import { minionMetas, one, toPassive, toSkillDef, toSkillMeta, type SkillRow } from "./team.js";
 
 type Rarity = "common" | "uncommon" | "rare" | "legendary";
@@ -12,6 +13,7 @@ export interface PoolTemplate {
   name: string;
   role: Role;
   rarity: Rarity;
+  archetype?: string | null;
   sprite_key: string;
   base_hp: number;
   base_atk: number;
@@ -31,6 +33,26 @@ export const FOE_RARITY_WEIGHTS: Record<Difficulty, Partial<Record<Rarity, numbe
 };
 
 const STAT_VARIANCE = 0.05;
+
+/** The armour set each archetype wears (the same sets players earn); anything unlisted falls back to the plain novice look. */
+const ARMOR_OF: Record<string, string> = {
+  shield_tank: "shield_tank", fighter_tank: "fighter", debuff_tank: "warden", paladin: "paladin", soldier: "soldier",
+  pure_healer: "pure_healer", healer_fighter: "battle_medic", healer_tank: "healer", bard: "bard", whitemage: "whitemage",
+  magical_dps: "mage", marksman: "marksman", rogue: "rogue", necromancer: "necromancer", ninja: "ninja", samurai: "samurai",
+  sharpshooter: "sharpshooter", ranger: "ranger", blackmage: "blackmage",
+};
+const ARMOR = new Set<string>(art.armor);
+const RARITY_RANK: Record<Rarity, number> = { common: 1, uncommon: 2, rare: 3, legendary: 4 };
+
+/** How an AI fighter looks: a rookie wears the plain novice outfit, everyone else the armour of their class at a rank to match their level and rarity. */
+export function foeLook(t: Pick<PoolTemplate, "archetype" | "rarity">, level: number, rng: Rng): string {
+  const gender = rng.next() < 0.5 ? "female" : "male";
+  const base = ARMOR_OF[t.archetype ?? ""];
+  if (!base || level < 8) return `armor_novice_1_${gender}`;
+  const rank = Math.min(4, Math.max(RARITY_RANK[t.rarity] ?? 1, 1 + Math.floor(level / 15)));
+  const slug = `armor_${base}_${rank}`;
+  return ARMOR.has(slug) ? slug : `armor_novice_1_${gender}`;
+}
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 1.8;
 
@@ -46,7 +68,7 @@ export async function loadOpponentPool(supabase: SupabaseClient): Promise<PoolTe
   const { data, error } = await supabase
     .from("fighter_templates")
     .select(
-      "id, name, role, rarity, sprite_key, base_hp, base_atk, base_def, base_spd, base_stamina, base_magic, passive, skills:fighter_template_skills(slot, skill:skills(slug, name, kind, damage_type, power, cooldown_ms, stamina_cost, range_units, target_rule, effect))",
+      "id, name, role, rarity, archetype, sprite_key, base_hp, base_atk, base_def, base_spd, base_stamina, base_magic, passive, skills:fighter_template_skills(slot, skill:skills(slug, name, kind, damage_type, power, cooldown_ms, stamina_cost, range_units, target_rule, effect))",
     );
   if (error) throw error;
   return ((data ?? []) as unknown as PoolRow[]).map((t) => ({
@@ -133,7 +155,7 @@ export function buildOpponent(
       side: 2,
       name: t.name,
       role: t.role,
-      spriteKey: t.sprite_key,
+      spriteKey: foeLook(t, { common: 10, uncommon: 20, rare: 35, legendary: 50 }[t.rarity], rng),
       grade: null,
       level: 1,
       spd: units[i]!.stats.spd,
@@ -166,7 +188,7 @@ export function buildRangeOpponent(pool: PoolTemplate[], playerRoles: Role[], ra
     const id = `foe-${i + 1}`;
     const stats: Stats = { hp: grow(t.base_hp, HP_RATE), atk: grow(t.base_atk, STAT_RATE), def: grow(t.base_def, STAT_RATE), spd: Math.round(t.base_spd), stamina: Math.round(t.base_stamina), magic: grow(t.base_magic, STAT_RATE) };
     units.push({ id, side: 2, name: t.name, role: t.role, stats, skills: t.skills.map(toSkillDef), passive: toPassive(t.passive) });
-    metas.push({ id, side: 2, name: t.name, role: t.role, spriteKey: t.sprite_key, grade: null, level, spd: stats.spd, controlled: false, skills: toSkillMeta(t.skills) });
+    metas.push({ id, side: 2, name: t.name, role: t.role, spriteKey: foeLook(t, level, rng), grade: null, level, spd: stats.spd, controlled: false, skills: toSkillMeta(t.skills) });
   });
   return { units, metas: [...metas, ...minionMetas(units)], totalHp: units.reduce((sum, u) => sum + u.stats.hp, 0) };
 }

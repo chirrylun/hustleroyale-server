@@ -63,11 +63,11 @@ describe("buildOpponent", () => {
   it("only draws the rarities a difficulty allows", () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 200; seed++) {
-      for (const m of buildOpponent(POOL, ROLES, PLAYER_POWER, "rookie", createRng(seed)).metas) seen.add(m.spriteKey);
+      for (const m of buildOpponent(POOL, ROLES, PLAYER_POWER, "rookie", createRng(seed)).metas) seen.add(m.name);
     }
     const allowed = Object.keys(FOE_RARITY_WEIGHTS.rookie);
     for (const key of seen) {
-      const rarity = POOL.find((p) => p.sprite_key === key)!.rarity;
+      const rarity = POOL.find((p) => p.name === key)!.rarity;
       expect(allowed).toContain(rarity);
     }
   });

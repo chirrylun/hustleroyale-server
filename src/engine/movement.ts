@@ -31,6 +31,51 @@ function fanOffset(state: BattleState, unit: Unit): number {
   return (unit.side === 1 ? 1 : -1) * (i - (mates.length - 1) / 2) * 0.7;
 }
 
+/** A small steady number per fighter, so each one drifts on its own rhythm instead of all moving together. */
+function personal(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 997;
+  return h;
+}
+
+/**
+ * Fighters already in range don't freeze: now and then each one takes a short sidestep around its target, so a fight keeps
+ * shifting and circling instead of everyone standing still in a clump.
+ */
+function sidestep(state: BattleState, unit: Unit, aim: Vec, reach: number): Vec | null {
+  const h = personal(unit.id);
+  const phase = state.timeMs / 1000 * 0.45 + h;
+  if (phase % 3 > 1) return null; // moving about a third of the time
+  const away = { x: unit.x - aim.x, y: unit.y - aim.y };
+  const len = Math.hypot(away.x, away.y) || 1;
+  const dir = Math.sin(Math.floor(phase / 3) * 12.9898 + h) > 0 ? 1 : -1;
+  const radius = Math.min(len, reach * 0.8);
+  const nx = away.x / len;
+  const ny = away.y / len;
+  return { x: aim.x + nx * radius - ny * dir * 0.9, y: aim.y + ny * radius + nx * dir * 0.9 };
+}
+
+/** Allies keep a little personal space, even when they are standing still. */
+const SPACE = UNIT_RADIUS * 2.5;
+function givePersonalSpace(state: BattleState, unit: Unit, plan: Vec | null): Vec | null {
+  if (unit.controlled && unit.manual) return plan;
+  let px = 0;
+  let py = 0;
+  for (const o of state.units) {
+    if (o === unit || !o.alive || o.side !== unit.side) continue;
+    const d = dist(unit, o);
+    if (d >= SPACE) continue;
+    const w = (SPACE - d) / SPACE;
+    const ux = d < 0.01 ? (personal(unit.id) % 2 ? 1 : -1) : (unit.x - o.x) / d;
+    const uy = d < 0.01 ? 0.5 : (unit.y - o.y) / d;
+    px += ux * w;
+    py += uy * w;
+  }
+  if (px === 0 && py === 0) return plan;
+  const base = plan ?? { x: unit.x, y: unit.y };
+  return clampToArena(state, { x: base.x + px * 1.2, y: base.y + py * 1.2 });
+}
+
 export function clampToArena(state: BattleState, p: Vec): Vec {
   return {
     x: Math.min(state.arena.w - UNIT_RADIUS, Math.max(UNIT_RADIUS, p.x)),
@@ -201,7 +246,7 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
     }
     // A melee-basic healer stays near a hurt ally, otherwise it joins the fight.
     if (allies.length > 0 && brawler && !stalled && allies.some((a) => hpRatio(a) < 0.7)) return null;
-    return keepInRing(state, approach(unit, aim, basicReach, fan));
+    return keepInRing(state, approach(unit, aim, basicReach, fan) ?? sidestep(state, unit, aim, basicReach));
   }
 
   // Wounded fighters fall back to the healer. With no healer left there is nowhere to run, so they fight on.
@@ -234,7 +279,7 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
     }
   }
 
-  return keepInRing(state, approach(unit, aim, reach, fan));
+  return keepInRing(state, approach(unit, aim, reach, fan) ?? sidestep(state, unit, aim, reach));
 }
 
 /** Moves every unit one tick toward its planned position, keeps them apart and inside the arena. */
@@ -243,7 +288,7 @@ export function stepMovement(state: BattleState, dtMs: number): BattleEvent | nu
   const before = new Map(living.map((u) => [u.id, `${u.x.toFixed(2)},${u.y.toFixed(2)}`]));
 
   // Everyone plans from the same snapshot, then moves, so neither side gets a first-mover edge.
-  const plans = living.map((u) => planMove(state, u));
+  const plans = living.map((u) => givePersonalSpace(state, u, planMove(state, u)));
   for (const [i, u] of living.entries()) {
     const plan = plans[i];
     if (!plan || state.timeMs < u.lockUntil || state.timeMs < u.stunUntil || u.windup) continue;
