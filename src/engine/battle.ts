@@ -481,7 +481,7 @@ function beginWindup(state: BattleState, unit: Unit, skillIndex: number, aimAt: 
   const id = ++state.zoneSeq;
 
   unit.energy -= skill.staminaCost;
-  unit.cooldowns[skillIndex] = cooldownMs(skill.cooldownMs, effStat(unit, "spd"));
+  unit.cooldowns[skillIndex] = skillIndex === 0 ? cooldownMs(skill.cooldownMs, effStat(unit, "spd")) : skill.cooldownMs; // special skills recover at their listed time, speed only quickens basic attacks
   unit.windup = { id, skillIndex, x: aimAt.x, y: aimAt.y, radius, startedAt: t, resolveAt: t + ms };
   unit.lockUntil = t + ms + CAST_LOCK_SPECIAL_MS;
   events.push({ t, type: "telegraph", id, actorId: unit.id, skill: skill.slug, skillIndex, x: round2(aimAt.x), y: round2(aimAt.y), radius, durationMs: ms });
@@ -522,7 +522,7 @@ function perform(state: BattleState, unit: Unit, skillIndex: number, explicitId:
   }
 
   unit.energy -= skill.staminaCost;
-  unit.cooldowns[skillIndex] = cooldownMs(skill.cooldownMs, effStat(unit, "spd"));
+  unit.cooldowns[skillIndex] = skillIndex === 0 ? cooldownMs(skill.cooldownMs, effStat(unit, "spd")) : skill.cooldownMs; // special skills recover at their listed time, speed only quickens basic attacks
   unit.lockUntil = state.timeMs + (skillIndex === 0 ? CAST_LOCK_BASIC_MS : CAST_LOCK_SPECIAL_MS);
   events.push({ t: state.timeMs, type: "cast", actorId: unit.id, skill: skill.slug, skillIndex, targetIds: targets.map((x) => x.id) });
   if (skill.effect.summon) summonMinion(state, unit, skill, events);

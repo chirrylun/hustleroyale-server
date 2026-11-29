@@ -63,7 +63,7 @@ export function reachOf(range: number): number {
   return range > 0 ? range + UNIT_RADIUS * 2 : 0;
 }
 export const CAST_LOCK_BASIC_MS = 150;
-export const CAST_LOCK_SPECIAL_MS = 350;
+export const CAST_LOCK_SPECIAL_MS = 500;
 
 /** Arena units per second. Speed debuffs slow movement too. */
 export function moveSpeed(spd: number): number {
