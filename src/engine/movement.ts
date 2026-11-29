@@ -45,14 +45,18 @@ function personal(id: string): number {
 function sidestep(state: BattleState, unit: Unit, aim: Vec, reach: number): Vec | null {
   const h = personal(unit.id);
   const phase = state.timeMs / 1000 * 0.45 + h;
-  if (phase % 3 > 1) return null; // moving about a third of the time
+  if (phase % 4 > 0.7) return null; // moving about a third of the time
   const away = { x: unit.x - aim.x, y: unit.y - aim.y };
   const len = Math.hypot(away.x, away.y) || 1;
   const dir = Math.sin(Math.floor(phase / 3) * 12.9898 + h) > 0 ? 1 : -1;
-  const radius = Math.min(len, reach * 0.8);
+  const radius = Math.min(len, reach * 0.7);
   const nx = away.x / len;
   const ny = away.y / len;
-  return { x: aim.x + nx * radius - ny * dir * 0.9, y: aim.y + ny * radius + nx * dir * 0.9 };
+  const spot = { x: aim.x + nx * radius - ny * dir * 0.5, y: aim.y + ny * radius + nx * dir * 0.5 };
+  // Only step somewhere with room: clear of everyone else and of cover.
+  const crowded = state.units.some((o) => o !== unit && o.alive && dist(o, spot) < UNIT_RADIUS * 2.6);
+  const blocked = state.obstacles.some((o) => dist(o, spot) < o.r + UNIT_RADIUS + 0.6);
+  return crowded || blocked ? null : spot;
 }
 
 /** Allies keep a little personal space, even when they are standing still. */
@@ -288,7 +292,7 @@ export function stepMovement(state: BattleState, dtMs: number): BattleEvent | nu
   const before = new Map(living.map((u) => [u.id, `${u.x.toFixed(2)},${u.y.toFixed(2)}`]));
 
   // Everyone plans from the same snapshot, then moves, so neither side gets a first-mover edge.
-  const plans = living.map((u) => givePersonalSpace(state, u, planMove(state, u)));
+  const plans = living.map((u) => planMove(state, u));
   for (const [i, u] of living.entries()) {
     const plan = plans[i];
     if (!plan || state.timeMs < u.lockUntil || state.timeMs < u.stunUntil || u.windup) continue;
