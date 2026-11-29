@@ -104,7 +104,7 @@ export interface PropSpec {
   /** Display size of the prop's width, in tiles. */
   w: number;
   crop?: number;
-  kind: "tree" | "prop" | "decor" | "entry" | "exit" | "boss" | "chest";
+  kind: "tree" | "prop" | "decor" | "entry" | "exit" | "lair" | "boss" | "chest";
 }
 export interface MobSpec {
   id: number;
@@ -136,6 +136,8 @@ export interface Floor {
   zones: [number, number, number][];
   start: [number, number];
   exit: [number, number];
+  /** The way into this floor's boss lair, beside the exit (none in the lair itself and the training field). */
+  lair: [number, number] | null;
   nav: NavLayout;
   /** Training field only: who stands where. */
   npcs: NpcSpec[];
@@ -230,6 +232,7 @@ export function generateFloor(n: number, seed = 0): Floor {
   const boss = isBossFloor(n);
   const start: [number, number] = training ? [28, H / 2] : [5, H / 2 + r(-10, 10) * (lair ? 0.5 : 1)];
   const exit: [number, number] = training ? [28, H / 2] : [W - 6, r(11, H - 11)];
+  const lairAt: [number, number] | null = training || boss ? null : [exit[0], exit[1] - 4.5];
   const npcs: NpcSpec[] = training ? [{ id: "manager", x: 35, y: 28.5 }, { id: "trainer", x: 37, y: 32.5 }, { id: "changer", x: 35, y: 36.5 }] : [];
 
   // Walkable ground is a network: a main road from entry to exit, side roads that end in dead-end glades, and
@@ -301,6 +304,7 @@ export function generateFloor(n: number, seed = 0): Floor {
   }
   stamp(start[0], start[1], 3.2, false);
   stamp(exit[0], exit[1], boss ? 5 : 3.4, false);
+  if (lairAt) stamp(lairAt[0], lairAt[1], 3.4, false);
 
   }
   // A pond in some of the glades, off to the side so the way around stays open.
@@ -357,7 +361,7 @@ export function generateFloor(n: number, seed = 0): Floor {
     const clusters = 2 + Math.floor(rand() * 3);
     for (let k = 0; k < clusters; k++) {
       const a = r(0, Math.PI * 2), d = z[2] * r(0.55, 0.8), cx = z[0] + Math.cos(a) * d, cy = z[1] + Math.sin(a) * d * 0.8;
-      if (cx < 3 || cy < 4 || cx > W - 3 || cy > H - 2 || Math.hypot(cx - start[0], cy - start[1]) < 5 || Math.hypot(cx - exit[0], cy - exit[1]) < 6 || npcs.some((q) => Math.hypot(cx - q.x, cy - q.y) < 4)) continue;
+      if (cx < 3 || cy < 4 || cx > W - 3 || cy > H - 2 || Math.hypot(cx - start[0], cy - start[1]) < 5 || Math.hypot(cx - exit[0], cy - exit[1]) < 6 || (lairAt && Math.hypot(cx - lairAt[0], cy - lairAt[1]) < 5) || npcs.some((q) => Math.hypot(cx - q.x, cy - q.y) < 4)) continue;
       if (cells[Math.floor(cy) * W + Math.floor(cx)] === 2) continue;
       const cat: Cat = rand() < 0.5 ? "big" : "mid";
       for (let m = 0, cnt = 1 + Math.floor(rand() * 3); m < cnt; m++) scatter(cat, cx + r(-0.8, 0.8), cy + r(-0.5, 0.5), 1, true);
@@ -375,6 +379,8 @@ export function generateFloor(n: number, seed = 0): Floor {
   if (!training) put(theme.entry, start[0], start[1] + 0.9, rw(theme.entry) * 0.7, "entry", undefined, [start[0] - 0.5, start[1] + 0.3, start[0] + 0.5, start[1] + 0.9]);
   if (boss) put(theme.boss, exit[0] - 2.5, exit[1] + 1.2, rw(theme.boss) * 0.95, "boss");
   if (!training) put(theme.exit, exit[0] + (boss ? 2.6 : 0), exit[1] + 0.9, rw(theme.exit) * (theme.exitCrop ?? 1) * 0.7, "exit", theme.exitCrop, [exit[0] + (boss ? 2.1 : -0.5), exit[1] + 0.3, exit[0] + (boss ? 3.1 : 0.5), exit[1] + 0.9]);
+
+  if (lairAt) put(theme.exit, lairAt[0], lairAt[1] + 0.9, rw(theme.exit) * (theme.exitCrop ?? 1) * 0.7, "lair", theme.exitCrop, [lairAt[0] - 0.5, lairAt[1] + 0.3, lairAt[0] + 0.5, lairAt[1] + 0.9]);
 
   // The map's navigation, built here so mobs are only ever put on ground a fighter can really stand on.
   const navLayout: NavLayout = { cols: W, rows: H, floor: { x0: 1.2, x1: W - 1.2, y0: 2.4, y1: H - 1 }, props: [...feet, ...liquidFeet(cells, W, H)], solid };
@@ -416,7 +422,7 @@ export function generateFloor(n: number, seed = 0): Floor {
   if (boss) { const [bx, by] = nearestRoomy(nav, exit[0] - 2.5, exit[1] - 0.2); spawn(theme.boss_mob, "legendary", zoneOf(n) * 10 + 2, true, bx, by); }
 
   return {
-    n, theme, w: W, h: H, cells, variant, props, mobs, zones, start, exit,
+    n, theme, w: W, h: H, cells, variant, props, mobs, zones, start, exit, lair: lairAt,
     nav: navLayout, npcs,
   };
 }
