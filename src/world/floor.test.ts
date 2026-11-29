@@ -38,6 +38,13 @@ describe("floor generator", () => {
     expect(generateFloor(101, 77).mobs.some((m) => m.boss)).toBe(true);
     expect(generateFloor(1, 77).mobs.some((m) => m.boss)).toBe(false);
   });
+  it("makes a boss lair smaller, with its guards at the top levels of the floor", () => {
+    for (const n of [101, 102, 103]) {
+      const f = generateFloor(n, 5), z = n - 100;
+      expect(f.w * f.h).toBeLessThan(MAP_W * MAP_H / 2);
+      for (const m of f.mobs.filter((x) => !x.boss)) { expect(m.level).toBeGreaterThanOrEqual(z * 10 - 2); expect(m.level).toBeLessThanOrEqual(z * 10); }
+    }
+  });
   it("keeps each floor's mobs to its own kinds and levels", () => {
     const kinds: Record<number, string[]> = { 1: ["slime", "mushroom", "boar"], 2: ["bat", "goblin", "weaver"], 3: ["wisp", "direwolf", "golem"] };
     for (const n of [1, 2, 3]) for (const seed of [1, 9, 99]) {

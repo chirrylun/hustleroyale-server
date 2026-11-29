@@ -190,6 +190,7 @@ export const baseMobCount = (n: number) => (n === TRAINING_FLOOR ? 6 : Math.min(
 /** The level of an ordinary mob on floor `n`: anywhere in the floor's range (Floor 1: 1-10), more of the low ones than the high ones. */
 export function mobLevel(n: number, rand: () => number): number {
   const [lo, hi] = levelRange(n);
+  if (isBossFloor(n)) return hi - Math.floor(rand() * 3); // a boss lair's guards are the top three levels of the floor
   return Math.min(hi, lo + Math.floor(Math.pow(rand(), 1.35) * (hi - lo + 1)));
 }
 
@@ -218,14 +219,16 @@ export function generateFloor(n: number, seed = 0): Floor {
   const rand = rng((n * 7919 + 13 + Math.imul(seed, 104729)) >>> 0);
   const r = (a: number, b: number) => a + rand() * (b - a);
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)];
-  const W = MAP_W, H = MAP_H;
+  const lair = isBossFloor(n);
+  // A boss lair is a smaller map than a floor: a short road and a few glades, with the boss at the end.
+  const W = lair ? 60 : MAP_W, H = lair ? 40 : MAP_H;
   const cells = new Uint8Array(W * H);
   const variant = new Uint8Array(W * H);
   for (let i = 0; i < variant.length; i++) variant[i] = theme.ground[Math.floor(rand() * 4)];
 
   const training = n === TRAINING_FLOOR;
   const boss = isBossFloor(n);
-  const start: [number, number] = training ? [28, H / 2] : [5, H / 2 + r(-10, 10)];
+  const start: [number, number] = training ? [28, H / 2] : [5, H / 2 + r(-10, 10) * (lair ? 0.5 : 1)];
   const exit: [number, number] = training ? [28, H / 2] : [W - 6, r(11, H - 11)];
   const npcs: NpcSpec[] = training ? [{ id: "manager", x: 35, y: 28.5 }, { id: "trainer", x: 37, y: 32.5 }, { id: "changer", x: 35, y: 36.5 }] : [];
 
@@ -275,7 +278,7 @@ export function generateFloor(n: number, seed = 0): Floor {
     for (const [cx, cy, rad] of [[34, 32, 9.5], [46, 32, 12], [58, 32, 12.5], [47, 21, 8.5], [47, 43, 8.5], [66, 32, 8]] as const) stamp(cx, cy, rad, false);
     for (const z of [[46, 32, 5.5], [58, 27, 5.5], [58, 38, 5.5], [48, 21.5, 4.5], [48, 42.5, 4.5], [66, 32, 4.5]] as const) zones.push([z[0], z[1], z[2]]);
   } else {
-  const main = route(start, exit, 10, 12);
+  const main = route(start, exit, lair ? 5 : 10, lair ? 7 : 12);
   lay(main, r(0, 6));
   for (let i = 1; i < main.length - 1; i++) {
     const rad = r(3.2, 4);
@@ -283,7 +286,7 @@ export function generateFloor(n: number, seed = 0): Floor {
     stamp(main[i][0], main[i][1], rad, false);
   }
   // Side roads, each ending in a glade worth finding.
-  const sides = 8 + Math.floor(rand() * 4);
+  const sides = lair ? 2 + Math.floor(rand() * 2) : 8 + Math.floor(rand() * 4);
   for (let k = 0, tries = 0; k < sides && tries < 260; tries++) {
     const from = main[1 + Math.floor(rand() * (main.length - 2))];
     const up = from[1] > H / 2 ? -1 : 1;
