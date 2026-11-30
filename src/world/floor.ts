@@ -9,14 +9,14 @@ import { buildNav, nearestRoomy, roomy, type NavLayout } from "./guild-nav.js";
  * Adventure floors. A floor is generated from its number and a seed (same pair, same map), so the server
  * and every player in a room can rebuild it by sharing just the seed. A new seed gives a new layout of roads,
  * glades, ponds and trees, so no two visits are the same.
- * Three floors (grassland, caves, ice), each with a boss lair beside it (floor + 100). Floor 1 holds levels 1-10, Floor 2 levels 11-20, Floor 3 levels 21-30.
+ * Three floors (grassland, caves, ice), each with a boss room beside it (floor + 100). Floor 1 holds levels 1-10, Floor 2 levels 11-20, Floor 3 levels 21-30.
  */
 
 export const TILE_SRC = 64; // tile size in the atlas images
 export const MAP_W = 96;
 export const MAP_H = 64;
 export const MAX_FLOOR = 3;
-/** A floor's boss lair is the floor number plus this (101 is Floor 1's lair). The database and the game server use the same numbers. */
+/** A floor's boss room is the floor number plus this (101 is Floor 1's lair). The database and the game server use the same numbers. */
 export const BOSS_BASE = 100;
 export const zoneOf = (floor: number) => (floor > BOSS_BASE ? floor - BOSS_BASE : floor);
 
@@ -70,19 +70,21 @@ const ORDER: ThemeId[] = ["grass", "cave", "ice"];
 export const TRAINING_FLOOR = -1;
 export const isTraining = (floor: number) => floor === TRAINING_FLOOR;
 export const themeOf = (floor: number) => THEMES[ORDER[Math.max(0, Math.min(ORDER.length - 1, zoneOf(floor) - 1))]];
-/** A boss lair: the boss and a few of its guards, and the way back to the guild. */
+/** A boss room: the boss and a few of its guards, and the way back to the guild. */
 export const isBossFloor = (floor: number) => floor > BOSS_BASE;
 /** Mob levels on each floor: 1-10, 11-20, 21-30. */
 export const levelRange = (floor: number): [number, number] => { const z = Math.max(1, zoneOf(floor)); return [(z - 1) * 10 + 1, z * 10]; };
 /** Art tier of an ordinary mob, by where its level sits in its floor's range. */
 const tierOf = (level: number) => RARITY[((level - 1) % 10) <= 2 ? 0 : ((level - 1) % 10) <= 5 ? 1 : 2];
+/** Floor 1's wild mobs all wear the plain (rank 1) look: green slimes, red mushrooms. The tougher looks belong to the boss room and the floors above. */
+const tierFor = (n: number, level: number) => (n === 1 ? RARITY[0] : tierOf(level));
 const RARITY = ["common", "uncommon", "rare", "legendary", "mini"] as const;
 
 /** Special mobs: one per floor, much tougher than anything else there, hunted by the job board's repeatable special quests. Mirrored in the server's rules.ts and the `minibosses` table. */
 export const MINIBOSSES = [
   { kind: "slimeking", name: "Slime King", from: 1, to: 1 }, { kind: "broodmother", name: "Broodmother", from: 2, to: 2 }, { kind: "rimewarden", name: "Rimewarden", from: 3, to: 3 },
 ] as const;
-/** The special mob of a floor (none in a boss lair). */
+/** The special mob of a floor (none in a boss room). */
 export const miniFor = (floor: number) => (isBossFloor(floor) ? null : MINIBOSSES.find((m) => floor >= m.from && floor <= m.to) ?? null);
 /** Its level: well above everything else on its floor (the database caps it at the floor's top level + 8). */
 export const miniLevel = (floor: number) => zoneOf(floor) * 10 + 8;
@@ -136,7 +138,7 @@ export interface Floor {
   zones: [number, number, number][];
   start: [number, number];
   exit: [number, number];
-  /** The way into this floor's boss lair, beside the exit (none in the lair itself and the training field). */
+  /** The way into this floor's boss room, beside the exit (none in the lair itself and the training field). */
   lair: [number, number] | null;
   nav: NavLayout;
   /** Training field only: who stands where. */
@@ -192,7 +194,7 @@ export const baseMobCount = (n: number) => (n === TRAINING_FLOOR ? 6 : Math.min(
 /** The level of an ordinary mob on floor `n`: anywhere in the floor's range (Floor 1: 1-10), more of the low ones than the high ones. */
 export function mobLevel(n: number, rand: () => number): number {
   const [lo, hi] = levelRange(n);
-  if (isBossFloor(n)) return hi - Math.floor(rand() * 3); // a boss lair's guards are the top three levels of the floor
+  if (isBossFloor(n)) return hi - Math.floor(rand() * 3); // a boss room's guards are the top three levels of the floor
   return Math.min(hi, lo + Math.floor(Math.pow(rand(), 1.35) * (hi - lo + 1)));
 }
 
@@ -201,7 +203,7 @@ export function rollMob(n: number, rand: () => number): Omit<MobSpec, "id" | "x"
   const theme = themeOf(n);
   const kind = theme.mobs[Math.floor(rand() * theme.mobs.length)];
   const level = mobLevel(n, rand);
-  const rarity = tierOf(level);
+  const rarity = tierFor(n, level);
   return { kind, rarity, sprite: `mob_${kind}_${rarity}`, level, boss: false, ...mobStats(level, false, kind) };
 }
 
@@ -222,7 +224,7 @@ export function generateFloor(n: number, seed = 0): Floor {
   const r = (a: number, b: number) => a + rand() * (b - a);
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)];
   const lair = isBossFloor(n);
-  // A boss lair is a smaller map than a floor: a short road and a few glades, with the boss at the end.
+  // A boss room is a smaller map than a floor: a short road and a few glades, with the boss at the end.
   const W = lair ? 60 : MAP_W, H = lair ? 40 : MAP_H;
   const cells = new Uint8Array(W * H);
   const variant = new Uint8Array(W * H);
@@ -415,9 +417,9 @@ export function generateFloor(n: number, seed = 0): Floor {
       const g = grpId++, size = packSize(n, rand);
       for (let k = 0; k < size; k++) {
         const [px, py] = k === 0 ? [x, y] : nearestRoomy(nav, x + r(-1.4, 1.4), y + r(-1, 1));
-        spawn(kind, tierOf(lvl), lvl, false, px, py, g);
+        spawn(kind, tierFor(n, lvl), lvl, false, px, py, g);
       }
-    } else spawn(kind, tierOf(lvl), lvl, false, x, y);
+    } else spawn(kind, tierFor(n, lvl), lvl, false, x, y);
   }
   if (boss) { const [bx, by] = nearestRoomy(nav, exit[0] - 2.5, exit[1] - 0.2); spawn(theme.boss_mob, "legendary", zoneOf(n) * 10 + 2, true, bx, by); }
 
