@@ -251,6 +251,8 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
       const front = awayFrom(allyCenter!, nearest, 3);
       if (dist(unit, nearest) < dist(allyCenter!, nearest) + 1.5) return keepInRing(state, front);
     }
+    // An unarmed healer with nothing to heal and nobody close joins the fight with a basic hit; otherwise it stays back.
+    if (!ranged && !stalled && allies.every((a) => hpRatio(a) > 0.85) && nearestDist < 9) return keepInRing(state, approach(unit, aim, basicReach, fan) ?? sidestep(state, unit, aim, basicReach));
     if (!ranged || stalled) return stalled ? keepInRing(state, approach(unit, aim, basicReach, fan) ?? sidestep(state, unit, aim, basicReach)) : null;
     return keepInRing(state, nearestDist > basicReach * 0.9 ? approach(unit, nearest, basicReach, fan) : null);
   }
@@ -258,7 +260,7 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
   // Hurt fighters drop to mid range and stay near the healer until healed, then return to the fight.
   const hpr = hpRatio(unit);
   if (unit.role === "dps" || unit.role === "tank") {
-    if (hpr < 0.4 && unit.role === "dps") unit.recovering = true;
+    if (hpr < 0.3 && unit.role === "dps") unit.recovering = true;
     else if (hpr > 0.75) unit.recovering = false;
   }
   if (unit.recovering && !stalled) {
@@ -282,7 +284,7 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
         const dq = Math.min(...squishy.map((q) => dist(q, e)));
         return dq < best.d ? { e, d: dq, q: squishy.reduce((n, q) => (dist(q, e) < dist(n, e) ? q : n)) } : best;
       }, { e: enemies[0], d: Infinity, q: squishy[0] });
-      if (threat.d < 11) {
+      if (threat.d < 6.5) {
         const d = dist(threat.q, threat.e) || 1;
         const guard = { x: threat.q.x + ((threat.e.x - threat.q.x) / d) * (2.2 + UNIT_RADIUS), y: threat.q.y + ((threat.e.y - threat.q.y) / d) * (2.2 + UNIT_RADIUS) };
         if (dist(unit, threat.e) > basicReach * 0.9 && dist(unit, guard) > 1) return keepInRing(state, guard);
