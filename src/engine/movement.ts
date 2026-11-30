@@ -1,4 +1,4 @@
-import { alliesOf, chooseTarget, dist, enemiesOf } from "./ai.js";
+import { alliesOf, chooseTarget, dist, enemiesOf, isSquishy } from "./ai.js";
 import { effStat, moveSpeed, reachOf, ringRadius, UNIT_RADIUS } from "./stats.js";
 import type { BattleEvent, BattleState, Stance, Unit, Vec, Windup } from "./types.js";
 
@@ -232,12 +232,12 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
   const allyCenter = allies.length ? centroid(allies) : null;
   const nearestDist = dist(unit, nearest);
 
-  // Healers: stay inside heal range of the most hurt ally, keep away from enemies.
+  // Healers hang back behind their team, inside heal range of the most hurt ally. Armed (ranged) healers
+  // shoot from there; unarmed ones only heal and never wade in.
   if (unit.role === "healer") {
     const healReach = reachOf(unit.skills.find((s) => s.kind === "heal")?.range || 6);
     const danger = (stance === "defensive" ? 7 : 6) + UNIT_RADIUS * 2;
-    const brawler = basicRange <= 3; // a melee healer fights alongside its team until it is hurt
-    if (nearestDist < danger && allies.length > 0 && !stalled && (!brawler || hpRatio(unit) < 0.5)) {
+    if (nearestDist < danger && allies.length > 0 && !stalled) {
       const flee = awayFrom(unit, nearest, 4);
       return keepInRing(state, allyCenter ? { x: flee.x + (allyCenter.x - flee.x) * 0.3, y: flee.y + (allyCenter.y - flee.y) * 0.3 } : flee);
     }
@@ -247,30 +247,46 @@ export function planMove(state: BattleState, unit: Unit): Vec | null {
         const k = (healReach * 0.55) / dist(unit, hurt);
         return keepInRing(state, { x: hurt.x + (unit.x - hurt.x) * k, y: hurt.y + (unit.y - hurt.y) * k });
       }
+      // Stay behind the line: farther from the enemy than the rest of the team.
+      const front = awayFrom(allyCenter!, nearest, 3);
+      if (dist(unit, nearest) < dist(allyCenter!, nearest) + 1.5) return keepInRing(state, front);
     }
-    // A melee-basic healer stays near a hurt ally, otherwise it joins the fight.
-    if (allies.length > 0 && brawler && !stalled && allies.some((a) => hpRatio(a) < 0.7)) return null;
-    return keepInRing(state, approach(unit, aim, basicReach, fan) ?? sidestep(state, unit, aim, basicReach));
+    if (!ranged || stalled) return stalled ? keepInRing(state, approach(unit, aim, basicReach, fan) ?? sidestep(state, unit, aim, basicReach)) : null;
+    return keepInRing(state, nearestDist > basicReach * 0.9 ? approach(unit, nearest, basicReach, fan) : null);
   }
 
-  // Wounded fighters fall back to the healer. With no healer left there is nowhere to run, so they fight on.
-  const retreatAt = RETREAT_HP[stance] * (unit.role === "tank" ? 0.5 : 1);
-  if (!stalled && hpRatio(unit) < retreatAt && nearestDist < 6 + UNIT_RADIUS * 2) {
+  // Hurt fighters drop to mid range and stay near the healer until healed, then return to the fight.
+  const hpr = hpRatio(unit);
+  if (unit.role === "dps" || unit.role === "tank") {
+    if (hpr < 0.4 && unit.role === "dps") unit.recovering = true;
+    else if (hpr > 0.75) unit.recovering = false;
+  }
+  if (unit.recovering && !stalled) {
     const healer = allies.find((a) => a.role === "healer");
-    if (healer && dist(unit, healer) > 2 + UNIT_RADIUS * 2) return keepInRing(state, { x: healer.x, y: healer.y });
+    const mid = 6;
+    if (healer) {
+      const spot = awayFrom(healer, nearest, 1.5);
+      return dist(unit, spot) > 1.2 ? keepInRing(state, spot) : null;
+    }
+    return nearestDist < mid ? keepInRing(state, awayFrom(unit, nearest, 3)) : null;
   }
 
   // Defensive: hold the line until the enemy commits, then fight.
   if (!stalled && stance === "defensive" && nearestDist > ENGAGE_DIST + UNIT_RADIUS * 2) return keepInRing(state, holdLine(state, unit));
 
-  // Tanks on defence body-block for the weakest ally.
-  if (!stalled && unit.role === "tank" && stance === "defensive" && allies.length) {
-    const weak = allies.reduce((l, a) => (hpRatio(a) < hpRatio(l) ? a : l));
-    if (hpRatio(weak) < 0.7) {
-      const threat = enemies.reduce((n, e) => (dist(weak, e) < dist(weak, n) ? e : n));
-      const d = dist(weak, threat) || 1;
-      const guard = { x: weak.x + ((threat.x - weak.x) / d) * (2.5 + UNIT_RADIUS), y: weak.y + ((threat.y - weak.y) / d) * (2.5 + UNIT_RADIUS) };
-      return dist(unit, guard) > 1 ? keepInRing(state, guard) : null;
+  // Tanks stand between the enemy and the healer or mage, and fight head on from there.
+  if (!stalled && unit.role === "tank") {
+    const squishy = allies.filter(isSquishy);
+    if (squishy.length) {
+      const threat = enemies.reduce((best, e) => {
+        const dq = Math.min(...squishy.map((q) => dist(q, e)));
+        return dq < best.d ? { e, d: dq, q: squishy.reduce((n, q) => (dist(q, e) < dist(n, e) ? q : n)) } : best;
+      }, { e: enemies[0], d: Infinity, q: squishy[0] });
+      if (threat.d < 11) {
+        const d = dist(threat.q, threat.e) || 1;
+        const guard = { x: threat.q.x + ((threat.e.x - threat.q.x) / d) * (2.2 + UNIT_RADIUS), y: threat.q.y + ((threat.e.y - threat.q.y) / d) * (2.2 + UNIT_RADIUS) };
+        if (dist(unit, threat.e) > basicReach * 0.9 && dist(unit, guard) > 1) return keepInRing(state, guard);
+      }
     }
   }
 

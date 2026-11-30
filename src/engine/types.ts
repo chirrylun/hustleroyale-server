@@ -164,6 +164,8 @@ export interface Unit extends UnitInit {
   alive: boolean;
   /** Player-chosen focus target (controlled units only). */
   focusId: string | null;
+  /** Hurt and holding at mid range until healed (role behaviour). */
+  recovering?: boolean;
   /** AI-chosen target the unit is moving toward and attacking. */
   targetId: string | null;
   overTime: OverTime[];

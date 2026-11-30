@@ -6,6 +6,8 @@ export const alliesOf = (state: BattleState, unit: Unit) => alive(state).filter(
 export const enemiesOf = (state: BattleState, unit: Unit) => alive(state).filter((u) => u.side !== unit.side);
 export const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const hpRatio = (u: Unit) => u.hp / u.maxHp;
+/** Healers and ranged casters: the fragile backline. */
+export const isSquishy = (u: Unit) => u.role === "healer" || (u.role === "dps" && u.skills[0]?.range > 3);
 
 export function isReady(unit: Unit, skillIndex: number): boolean {
   const skill = unit.skills[skillIndex];
@@ -33,14 +35,18 @@ export function chooseTarget(state: BattleState, unit: Unit): Unit | undefined {
   // Tanks screen the front line: they go for whoever is closest. Everyone else weighs more.
   const distW = (stance === "offensive" ? 0.6 : 0.9) * (unit.role === "tank" ? 1.8 : 1);
   const mates = alliesOf(state, unit).filter((a) => a.id !== unit.id);
+  // Squishy allies (healers and ranged casters) the team wants to keep safe.
+  const squishy = mates.filter(isSquishy);
 
   let best = enemies[0];
   let bestScore = -Infinity;
   for (const e of enemies) {
     let s = -dist(unit, e) * distW;
+    // Tanks peel: whoever is closest to the healer or mage is the one to stop.
+    if (unit.role === "tank" && squishy.length) s -= Math.min(...squishy.map((q) => dist(q, e))) * 0.9;
     if (unit.role !== "tank") {
       s += (1 - hpRatio(e)) * (stance === "offensive" ? 7 : 6); // finish the wounded
-      if (e.role === "healer") s += unit.role === "dps" ? 5 : 1; // DPS hunt healers
+      if (isSquishy(e)) s += unit.role === "dps" ? (e.role === "healer" ? 9 : 6) : 1; // DPS hunt healers and mages
       // Spread out: don't all pile onto the same enemy when others are open.
       s -= mates.filter((a) => a.targetId === e.id).length * 2.4;
     }
