@@ -32,7 +32,7 @@ export interface Place {
   expired(now: number): boolean;
   join(m: Member, now?: number): void;
   leave(uid: string, now?: number): void;
-  report(uid: string, p: [string, number, number, number, number][]): void;
+  report(uid: string, p: [string, number, number, number, number, number?][]): void;
   attack(uid: string, hits: Hit[], now?: number): void;
   tick(now: number, dt: number): void;
   snapshot(): { mobs: unknown[]; players: { uid: string; name: string; fighters: unknown[] }[] };
@@ -114,13 +114,13 @@ export class Room implements Place {
   }
 
   /** Where the owner says its fighters are and how they are doing. */
-  report(uid: string, p: [string, number, number, number, number][]) {
+  report(uid: string, p: [string, number, number, number, number, number?][]) {
     const mem = this.members.get(uid);
     if (!mem) return;
-    for (const [id, x, y, frac, dead] of p) {
+    for (const [id, x, y, frac, dead, mp] of p) {
       const a = mem.fighters.get(id);
       if (!a) continue;
-      a.x = x; a.y = y; a.frac = Math.max(0, Math.min(1, frac)); a.dead = !!dead || a.frac <= 0;
+      a.x = x; a.y = y; a.frac = Math.max(0, Math.min(1, frac)); a.dead = !!dead || a.frac <= 0; if (mp !== undefined && Number.isFinite(mp)) a.mp = Math.max(0, Math.min(1, mp));
     }
     mem.dirty = true;
   }
@@ -250,11 +250,11 @@ export class Room implements Place {
       m.dirty = false;
       if (m.dead) dead.push(m.id); else upd.push([m.id, r2(m.x), r2(m.y), m.hp, m.swings]);
     }
-    const mates: [string, [string, number, number, number, number][]][] = [];
+    const mates: [string, [string, number, number, number, number, number][]][] = [];
     for (const mem of this.members.values()) {
       if (!mem.dirty) continue;
       mem.dirty = false;
-      mates.push([mem.uid, [...mem.fighters.values()].map((a) => [a.id, r2(a.x), r2(a.y), r2(a.frac), a.dead ? 1 : 0])]);
+      mates.push([mem.uid, [...mem.fighters.values()].map((a) => [a.id, r2(a.x), r2(a.y), r2(a.frac), a.dead ? 1 : 0, r2(a.mp ?? 1)])]);
     }
     if (upd.length || add.length || dead.length || gone.length || mates.length) this.out.toRoom("s", { m: upd, add, dead, del: gone, p: mates, n: this.size });
   }
@@ -268,5 +268,5 @@ export class Room implements Place {
   }
 }
 
-const posOf = (m: Member, id: string) => { const a = m.fighters.get(id); return a ? { x: r2(a.x), y: r2(a.y), frac: r2(a.frac), dead: a.dead } : {}; };
+const posOf = (m: Member, id: string) => { const a = m.fighters.get(id); return a ? { x: r2(a.x), y: r2(a.y), frac: r2(a.frac), mp: r2(a.mp ?? 1), dead: a.dead } : {}; };
 

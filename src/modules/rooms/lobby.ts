@@ -24,13 +24,13 @@ export class Lobby implements Place {
   join(m: Member) { this.members.set(m.uid, m); this.emptySince = null; }
   leave(uid: string, now = Date.now()) { this.members.delete(uid); if (!this.members.size) this.emptySince = now; }
 
-  report(uid: string, p: [string, number, number, number, number][]) {
+  report(uid: string, p: [string, number, number, number, number, number?][]) {
     const mem = this.members.get(uid);
     if (!mem) return;
-    for (const [id, x, y, frac, dead] of p) {
+    for (const [id, x, y, frac, dead, mp] of p) {
       const a = mem.fighters.get(id);
       if (!a) continue;
-      a.x = x; a.y = y; a.frac = Math.max(0, Math.min(1, frac)); a.dead = !!dead;
+      a.x = x; a.y = y; a.frac = Math.max(0, Math.min(1, frac)); a.dead = !!dead; if (mp !== undefined && Number.isFinite(mp)) a.mp = Math.max(0, Math.min(1, mp));
     }
     mem.dirty = true;
   }
@@ -38,11 +38,11 @@ export class Lobby implements Place {
   attack(_uid: string, _hits: Hit[]) { /* nobody fights in the lobby */ }
 
   tick() {
-    const mates: [string, [string, number, number, number, number][]][] = [];
+    const mates: [string, [string, number, number, number, number, number][]][] = [];
     for (const mem of this.members.values()) {
       if (!mem.dirty) continue;
       mem.dirty = false;
-      mates.push([mem.uid, [...mem.fighters.values()].map((a) => [a.id, r2(a.x), r2(a.y), r2(a.frac), a.dead ? 1 : 0])]);
+      mates.push([mem.uid, [...mem.fighters.values()].map((a) => [a.id, r2(a.x), r2(a.y), r2(a.frac), a.dead ? 1 : 0, r2(a.mp ?? 1)])]);
     }
     if (mates.length) this.out.toRoom("s", { m: [], add: [], dead: [], del: [], p: mates, n: this.size });
   }
@@ -52,7 +52,7 @@ export class Lobby implements Place {
       mobs: [],
       players: [...this.members.values()].map((m) => ({
         uid: m.uid, name: m.name,
-        fighters: m.info.map((f) => { const a = m.fighters.get(f.id); return { ...f, ...(a ? { x: r2(a.x), y: r2(a.y), frac: r2(a.frac), dead: a.dead } : {}) }; }),
+        fighters: m.info.map((f) => { const a = m.fighters.get(f.id); return { ...f, ...(a ? { x: r2(a.x), y: r2(a.y), frac: r2(a.frac), mp: r2(a.mp ?? 1), dead: a.dead } : {}) }; }),
       })),
     };
   }

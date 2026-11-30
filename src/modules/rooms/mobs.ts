@@ -37,6 +37,8 @@ export interface Ally {
   max: number; def: number; level?: number;
   /** 0-1 health as the owner last reported it (and as hits since then have lowered it). */
   frac: number;
+  /** 0-1 energy as the owner last reported it (shown to party mates). */
+  mp?: number;
   dead: boolean;
   role?: string;
   /** Poison or bleeding: loses `pct` of max health at each `next`, until `until`. */
