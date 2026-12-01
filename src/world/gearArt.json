@@ -1,5 +1,9 @@
 {
  "armor": [
+  "armor_archer_1",
+  "armor_archer_2",
+  "armor_archer_3",
+  "armor_archer_4",
   "armor_bard_1",
   "armor_bard_2",
   "armor_bard_3",
@@ -87,8 +91,31 @@
   "armor_whitemage_4"
  ],
  "weapons": [
+  "bow_1",
+  "bow_2",
+  "bow_3",
+  "bow_4",
+  "dagger_1",
+  "dagger_2",
+  "dagger_3",
+  "dagger_4",
+  "lute_1",
+  "lute_2",
+  "lute_3",
+  "lute_4",
+  "mace_1",
+  "mace_2",
+  "mace_3",
+  "mace_4",
+  "rifle_1",
+  "rifle_2",
+  "rifle_3",
+  "rifle_4",
   "shield_1",
   "staff_2",
-  "sword_3"
+  "sword_1",
+  "sword_2",
+  "sword_3",
+  "sword_4"
  ]
 }
