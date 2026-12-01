@@ -39,9 +39,16 @@ const ARMOR_OF: Record<string, string> = {
   shield_tank: "shield_tank", fighter_tank: "fighter", debuff_tank: "warden", paladin: "paladin", soldier: "soldier",
   pure_healer: "pure_healer", healer_fighter: "battle_medic", healer_tank: "healer", bard: "bard", whitemage: "whitemage",
   magical_dps: "mage", marksman: "marksman", rogue: "rogue", necromancer: "necromancer", ninja: "ninja", samurai: "samurai",
-  sharpshooter: "sharpshooter", ranger: "ranger", blackmage: "blackmage",
+  sharpshooter: "sharpshooter", ranger: "ranger", archer: "archer", blackmage: "blackmage",
+};
+/** What each archetype carries (drawn only where that weapon has art at the rank worn). */
+const WEAPON_OF: Record<string, string> = {
+  shield_tank: "sword", fighter_tank: "sword", paladin: "sword", soldier: "sword", samurai: "sword", debuff_tank: "mace",
+  pure_healer: "mace", healer_fighter: "mace", healer_tank: "mace", bard: "lute", whitemage: "staff", magical_dps: "staff", blackmage: "staff",
+  necromancer: "staff", marksman: "rifle", sharpshooter: "rifle", ranger: "bow", archer: "bow", rogue: "dagger", ninja: "dagger", thief: "dagger",
 };
 const ARMOR = new Set<string>(art.armor);
+const WEAPON = new Set<string>(art.weapons);
 const RARITY_RANK: Record<Rarity, number> = { common: 1, uncommon: 2, rare: 3, legendary: 4 };
 
 /** How an AI fighter looks: a rookie wears the plain novice outfit, everyone else the armour of their class at a rank to match their level and rarity. */
@@ -51,7 +58,9 @@ export function foeLook(t: Pick<PoolTemplate, "archetype" | "rarity">, level: nu
   if (!base || level < 8) return `armor_novice_1_${gender}`;
   const rank = Math.min(4, Math.max(RARITY_RANK[t.rarity] ?? 1, 1 + Math.floor(level / 15)));
   const slug = `armor_${base}_${rank}`;
-  return ARMOR.has(slug) ? slug : `armor_novice_1_${gender}`;
+  if (!ARMOR.has(slug)) return `armor_novice_1_${gender}`;
+  const w = WEAPON_OF[t.archetype ?? ""];
+  return w && WEAPON.has(`${w}_${rank}`) ? `${slug}+gear_${w}_${rank}_${gender}` : slug;
 }
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 1.8;
